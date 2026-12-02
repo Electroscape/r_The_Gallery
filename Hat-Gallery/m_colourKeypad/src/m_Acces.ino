@@ -57,11 +57,11 @@ unsigned long lastKeypadAction = millis();
 void loop() {
 
     wdt_reset();
-    printPCFStates();
-    return;
+    // printPCFStates();
+    // return;
 
 
-    // Keypad.getKey();
+    Keypad.getKey();
 
 
     if (!Brain.slaveRespond()) {
