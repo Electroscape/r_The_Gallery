@@ -26,9 +26,6 @@ int stageIndex = 0;
 // doing this so the first time it updates the brains oled without an exta setup line
 int lastStage = -1;
 
-
-const unsigned long PASSWORD_TIMEOUT_MS = 2000;
-
 size_t lastPasswordLength = 0;
 unsigned long passwordLastChanged = 0;
 bool passwordPending = false;
@@ -96,22 +93,19 @@ void checkPasswordTimeout() {
         return;
     }
 
-    if (millis() - passwordLastChanged < PASSWORD_TIMEOUT_MS) {
+    if ((millis() - passwordLastChanged) < PASSWORD_TIMEOUT_MS) {
         return;
     }
 
-    char msg[32] = "";
-    char noString[12] = "";
+    char msg[32];
 
-    strcpy(msg, keypadCmd.c_str());
-    strcat(msg, KeywordsList::delimiter.c_str());
+    snprintf(msg, sizeof(msg), "%s%s%d",
+            keypadCmd.c_str(),
+            KeywordsList::delimiter.c_str(),
+            KeypadCmds::wrong);
 
-    sprintf(noString, "%d", KeypadCmds::wrong);
-
-    strcat(msg, noString);
-
-    msg[strlen(msg) - 1] = '\0';
-    strcat(msg, noString);
+    Serial.print(F("Sending keypad reset: "));
+    Serial.println(msg);
 
     Mother.sendCmdToSlave(msg);
     blinkIncorrect();
@@ -120,6 +114,7 @@ void checkPasswordTimeout() {
     passwordPending = false;
     lastPasswordLength = 0;
 }
+
 
 bool passwordInterpreter(char* password) {
     Mother.STB_.defaultOled.clear();
@@ -154,47 +149,88 @@ bool passwordInterpreter(char* password) {
  * @param cmdPtr 
 */
 void handleResult(char *cmdPtr) {
-    cmdPtr = strtok(NULL, KeywordsList::delimiter.c_str());
-    // && (cmdPtr != NULL was in here before
 
-    if (cmdPtr == NULL || cmdPtr[0] == '\0') {
+    // Extract command number
+    cmdPtr = strtok(NULL, KeywordsList::delimiter.c_str());
+
+    if (cmdPtr == NULL) {
+        Serial.println(F("ERROR: Missing command number"));
         return;
     }
 
-    size_t len = strlen(cmdPtr);
-    // replaces whitespace with nullterminator
-    while (cmdPtr[strlen(cmdPtr) - 1] == ' ') {
-        cmdPtr[strlen(cmdPtr) - 1] = '\0';
+    int cmdNo = atoi(cmdPtr);
+
+    Serial.print(F("Command number: "));
+    Serial.println(cmdNo);
+
+    if (cmdNo != KeypadCmds::evaluate) {
+        Serial.println(F("Not an evaluate command"));
+        return;
     }
 
-    if (len == 0) { return; }
+    // Extract password
+    cmdPtr = strtok(NULL, KeywordsList::delimiter.c_str());
+
+    if (cmdPtr == NULL || cmdPtr[0] == '\0') {
+        Serial.println(F("ERROR: Missing password"));
+        return;
+    }
+
+    Serial.print(F("Password received: "));
+    Serial.println(cmdPtr);
+
+    size_t len = strlen(cmdPtr);
+
+    while (len > 0 && cmdPtr[len - 1] == ' ') {
+        cmdPtr[--len] = '\0';
+    }
+
+    if (len == 0) return;
 
     passwordPending = true;
+    passwordLastChanged = millis();
+    lastPasswordLength = len;
 
-    if (len != lastPasswordLength) {
-        lastPasswordLength = len;
-        passwordLastChanged = millis();
-        
-
-        Serial.print(F("Password length changed: "));
-        Serial.println(len);
-    }
+    Serial.println(F("PASSWORD PENDING ACTIVATED"));
 
     if (passwordInterpreter(cmdPtr)) {
+        passwordPending = false;
+        lastPasswordLength = 0;
+
         delay(1000);
         blinkCorrect();
     }
+
+    displayInput(cmdPtr);
 }
 
 void checkForKeypad() {
-    Serial.println(Mother.STB_.rcvdPtr);
-    if (strncmp(KeywordsList::keypadKeyword.c_str(), Mother.STB_.rcvdPtr, KeywordsList::keypadKeyword.length() ) != 0) {
-        char *cmdPtr = strtok(Mother.STB_.rcvdPtr, KeywordsList::delimiter.c_str());
-        handleResult(cmdPtr);
-        wdt_reset();
-    } 
-}
 
+    Serial.print(F("Received: "));
+    Serial.println(Mother.STB_.rcvdPtr);
+
+    Serial.print(F("Expected keyword: "));
+    Serial.println(keypadCmd);
+
+    if (strncmp(keypadCmd.c_str(),
+                Mother.STB_.rcvdPtr,
+                KeywordsList::keypadKeyword.length()) == 0) {
+
+        Serial.println(F("KEYPAD MATCH"));
+
+        char *cmdPtr = strtok(Mother.STB_.rcvdPtr,
+                              KeywordsList::delimiter.c_str());
+
+        if (cmdPtr != NULL) {
+            handleResult(cmdPtr);
+        }
+
+        wdt_reset();
+    }
+    else {
+        Serial.println(F("KEYWORD MISMATCH"));
+    }
+}
 
 
 void interpreter() {
@@ -258,6 +294,9 @@ void setup() {
 void loop() {
     Mother.rs485PerformPoll();
     interpreter();
+    Serial.println(passwordPending);
+    Serial.println(passwordLastChanged);
+    Serial.println(lastPasswordLength);
     checkPasswordTimeout();
     stageUpdate();
     wdt_reset();
