@@ -28,8 +28,6 @@ int lastStage = -1;
 
 size_t lastPasswordLength = 0;
 unsigned long passwordLastChanged = 0;
-bool passwordPending = false;
-
 
 // since stages are binary bit being shifted we cannot use them to index
 void setStageIndex() {
@@ -69,7 +67,7 @@ void blinkIncorrect() {
 }
 
 void blinkCorrect() {
-    Mother.STB_.defaultOled.println(F("blinkIncorrect"));
+    Mother.STB_.defaultOled.println(F("blinking Incorrect"));
     Mother.relayWrite(relays::leds, closed);
     delay(300); 
     Mother.relayWrite(relays::leds, open);
@@ -89,7 +87,7 @@ void displayInput(char* password) {
 
 // @todo: consider refcatoring on wrong pass?
 void checkPasswordTimeout() {
-    if (!passwordPending) {
+    if (!lastPasswordLength) {
         return;
     }
 
@@ -110,8 +108,6 @@ void checkPasswordTimeout() {
     Mother.sendCmdToSlave(msg);
     blinkIncorrect();
 
-
-    passwordPending = false;
     lastPasswordLength = 0;
 }
 
@@ -185,23 +181,22 @@ void handleResult(char *cmdPtr) {
         cmdPtr[--len] = '\0';
     }
 
-    if (len == 0) return;
+    if (len == 0 || lastPasswordLength == len) return;
 
-    passwordPending = true;
     passwordLastChanged = millis();
-    lastPasswordLength = len;
-
-    Serial.println(F("PASSWORD PENDING ACTIVATED"));
 
     if (passwordInterpreter(cmdPtr)) {
-        passwordPending = false;
         lastPasswordLength = 0;
-
+        displayInput(cmdPtr);
         delay(1000);
         blinkCorrect();
+    } else {
+        if (lastPasswordLength < len) {
+            displayInput(cmdPtr);
+        }
+        lastPasswordLength = len;
     }
 
-    displayInput(cmdPtr);
 }
 
 void checkForKeypad() {
@@ -294,7 +289,6 @@ void setup() {
 void loop() {
     Mother.rs485PerformPoll();
     interpreter();
-    Serial.println(passwordPending);
     Serial.println(passwordLastChanged);
     Serial.println(lastPasswordLength);
     checkPasswordTimeout();
