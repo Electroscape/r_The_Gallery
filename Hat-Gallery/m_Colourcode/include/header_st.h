@@ -3,7 +3,7 @@
 #define PasswordAmount 1
 #define MaxPassLen 12
 
-const unsigned long PASSWORD_TIMEOUT_MS = 8000;
+const unsigned long PASSWORD_TIMEOUT_MS = 5000;
 
 
 // build to fit into a legacy system so those are not consistent

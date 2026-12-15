@@ -127,8 +127,15 @@ bool passwordInterpreter(char* password) {
         Serial.println(passwords[passNo]);
 
         if (passwordMap[passNo] & stage) {
-            if (strcmp(passwords[passNo], password) == 0) {
-                stage = stage << 1;
+            if ( strncmp(passwords[passNo], password, strlen(passwords[passNo]) ) == 0) {
+                stage = stages::solved;
+
+                char msg[32];
+                snprintf(msg, sizeof(msg), "%s%s%d",
+                        keypadCmd.c_str(),
+                        KeywordsList::delimiter.c_str(),
+                        KeypadCmds::correct);
+                Mother.sendCmdToSlave(msg);
                 return true;
             }
             Serial.println(F("  Password mismatch"));
@@ -287,11 +294,13 @@ void setup() {
 }
 
 void loop() {
-    Mother.rs485PerformPoll();
-    interpreter();
-    Serial.println(passwordLastChanged);
-    Serial.println(lastPasswordLength);
-    checkPasswordTimeout();
+    if (stage != stages::solved) {
+        Mother.rs485PerformPoll();
+        interpreter();
+        Serial.println(passwordLastChanged);
+        Serial.println(lastPasswordLength);
+        checkPasswordTimeout();
+    }
     stageUpdate();
     wdt_reset();
     delay(5);
